@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>通勤闹钟 · 每晚算一次，明早刚好起</title>
+<meta name="description" content="通勤闹钟——iPhone 快捷指令产品。每晚运行一次，按明早出发时刻向 Apple MapKit JS 查未来路况，结合明日天气倒推起床时间，自动建好带日期编码的系统闹钟并清理旧闹钟。一次配置，零依赖。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* ===== 设计令牌：夜→晨 Night-to-Dawn ===== */
+:root {
+  --color-bg: #0a0e1f;
+  --color-bg-2: #101732;
+  --color-surface: rgba(244, 239, 230, 0.05);
+  --color-surface-2: rgba(244, 239, 230, 0.09);
+  --color-text: #f4efe6;
+  --color-muted: #a8b0c6;
+  --color-accent: #ffab5e;      /* 晨光琥珀 */
+  --color-accent-soft: #ffd9a0;
+  --color-dawn: #ff8d5c;
+  --color-border: rgba(244, 239, 230, 0.12);
+  --color-ok: #7fd8a4;
+
+  --font-display: "Noto Serif SC", "Songti SC", serif;
+  --font-time: "Chakra Petch", "Noto Sans SC", sans-serif;
+  --font-body: "Noto Sans SC", -apple-system, "PingFang SC", sans-serif;
+
+  --radius-sm: 8px; --radius-md: 16px; --radius-lg: 28px; --radius-pill: 999px;
+  --space-1: 4px; --space-2: 8px; --space-3: 16px; --space-4: 24px;
+  --space-5: 40px; --space-6: 64px; --space-7: 104px;
+
+  --shadow-1: 0 2px 10px rgba(4, 8, 22, .35);
+  --shadow-2: 0 12px 36px rgba(4, 8, 22, .5);
+  --shadow-3: 0 30px 80px rgba(4, 8, 22, .62);
+  --glow: 0 0 60px rgba(255, 171, 94, .28);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 170ms; --dur-base: 340ms; --dur-slow: 720ms;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--font-body);
+  background: var(--color-bg);
+  color: var(--color-text);
+  line-height: 1.75;
+  letter-spacing: .02em;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ===== 氛围层：夜→晨渐变 + 星点 + 噪点 ===== */
+.sky {
+  position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(72rem 46rem at 82% -12%, rgba(255, 141, 92, .16), transparent 58%),
+    radial-gradient(56rem 38rem at 8% 12%, rgba(74, 102, 196, .2), transparent 60%),
+    linear-gradient(180deg, #070b19 0%, var(--color-bg) 34%, var(--color-bg-2) 78%, #1a2140 100%);
+}
+.sky::after { /* 噪点颗粒 */
+  content: ""; position: absolute; inset: 0; opacity: .05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.stars { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+.stars i {
+  position: absolute; width: 2px; height: 2px; border-radius: 50%;
+  background: #fff; opacity: .5; animation: twinkle 4s ease-in-out infinite;
+}
+@keyframes twinkle { 0%,100% { opacity: .18; } 50% { opacity: .7; } }
+
+main, header, footer { position: relative; z-index: 1; }
+.wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+
+/* ===== 导航 ===== */
+header { padding: 22px 0 8px; }
+.nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+.brand-mark {
+  width: 42px; height: 42px; border-radius: 13px;
+  background: linear-gradient(145deg, var(--color-accent) 0%, var(--color-dawn) 100%);
+  display: grid; place-items: center; box-shadow: var(--glow);
+}
+.brand-mark svg { width: 24px; height: 24px; }
+.brand-name { font-family: var(--font-display); font-size: 18px; font-weight: 700; letter-spacing: .06em; }
+.brand-sub { font-family: var(--font-time); font-size: 10px; letter-spacing: .28em; color: var(--color-muted); text-transform: uppercase; display: block; margin-top: -2px; }
+.nav-actions { display: flex; align-items: center; gap: 10px; }
+.ver-pill {
+  font-family: var(--font-time); font-size: 12px; letter-spacing: .12em;
+  color: var(--color-accent-soft); border: 1px solid var(--color-border);
+  padding: 7px 14px; border-radius: var(--radius-pill);
+}
+
+/* ===== 按钮 ===== */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 48px; padding: 0 26px; border-radius: var(--radius-pill);
+  font-family: var(--font-body); font-size: 15px; font-weight: 700;
+  text-decoration: none; cursor: pointer; border: 1px solid transparent;
+  transition: transform var(--dur-fast) ease-out, box-shadow var(--dur-fast) ease-out,
+              background var(--dur-fast) ease-out, color var(--dur-fast) ease-out;
+}
+.btn-primary {
+  background: linear-gradient(135deg, var(--color-accent) 0%, var(--color-dawn) 100%);
+  color: #241205; box-shadow: 0 10px 30px rgba(255, 141, 92, .34);
+}
+.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(255, 141, 92, .46); }
+.btn-primary:active { transform: translateY(0) scale(.98); }
+.btn-ghost {
+  background: var(--color-surface); color: var(--color-text);
+  border-color: var(--color-border); backdrop-filter: blur(8px);
+}
+.btn-ghost:hover { background: var(--color-surface-2); transform: translateY(-2px); }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; border-radius: 4px; }
+
+/* ===== Hero：非对称，右侧巨型时钟 ===== */
+.hero { padding: 56px 0 40px; display: grid; grid-template-columns: 1.05fr .95fr; gap: 48px; align-items: center; }
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: var(--font-time); font-size: 12px; letter-spacing: .26em; text-transform: uppercase;
+  color: var(--color-accent); margin-bottom: 22px;
+}
+.eyebrow::before { content: ""; width: 26px; height: 1px; background: var(--color-accent); }
+h1 {
+  font-family: var(--font-display); font-weight: 700;
+  font-size: clamp(40px, 6vw, 72px); line-height: 1.12; letter-spacing: .015em;
+}
+h1 .dawn { color: var(--color-accent); }
+.hero-lead {
+  margin-top: 22px; font-size: 17px; color: var(--color-muted); max-width: 30em;
+}
+.hero-lead strong { color: var(--color-text); font-weight: 500; }
+.hero-cta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
+.hero-note { margin-top: 18px; font-size: 12.5px; color: var(--color-muted); }
+
+/* 巨型时钟面板 */
+.clock-panel {
+  position: relative; border-radius: 34px; padding: 38px 34px 30px;
+  background: linear-gradient(160deg, rgba(255, 171, 94, .12), rgba(16, 23, 50, .82) 52%, rgba(10, 14, 31, .92));
+  border: 1px solid rgba(255, 171, 94, .22);
+  box-shadow: var(--shadow-3), var(--glow);
+  overflow: hidden;
+}
+.clock-panel::before { /* 表盘光晕 */
+  content: ""; position: absolute; width: 320px; height: 320px; right: -90px; top: -110px;
+  background: radial-gradient(circle, rgba(255, 171, 94, .3), transparent 68%);
+}
+.clock-label {
+  font-family: var(--font-time); font-size: 11px; letter-spacing: .32em;
+  text-transform: uppercase; color: var(--color-accent-soft);
+}
+.clock-time {
+  font-family: var(--font-time); font-weight: 700;
+  font-size: clamp(72px, 11vw, 118px); line-height: 1; letter-spacing: -.015em;
+  color: var(--color-text); margin: 10px 0 4px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 44px rgba(255, 171, 94, .4);
+}
+.clock-time .colon { color: var(--color-accent); animation: colonPulse 2s ease-in-out infinite; }
+@keyframes colonPulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+.clock-caption { font-size: 13.5px; color: var(--color-muted); }
+
+.formula {
+  margin-top: 26px; padding: 18px 20px; border-radius: var(--radius-md);
+  background: rgba(10, 14, 31, .55); border: 1px solid var(--color-border);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px;
+  font-family: var(--font-time); font-size: 15px;
+}
+.formula .f-op { color: var(--color-dawn); font-size: 18px; flex: 0 0 auto; }
+.formula .f-item {
+  padding: 6px 12px; border-radius: var(--radius-sm);
+  background: var(--color-surface-2); color: var(--color-text); font-size: 13.5px;
+}
+.formula .f-item small { display: block; font-family: var(--font-body); color: var(--color-muted); font-size: 10.5px; letter-spacing: .08em; }
+.formula .f-result {
+  padding: 8px 16px; border-radius: var(--radius-sm); font-weight: 700; font-size: 18px;
+  background: linear-gradient(135deg, var(--color-accent), var(--color-dawn)); color: #241205;
+}
+
+/* ===== 通用区块 ===== */
+section { padding: 84px 0 12px; }
+.sec-head { max-width: 38em; margin-bottom: 48px; }
+.sec-tag {
+  font-family: var(--font-time); font-size: 11px; letter-spacing: .3em; text-transform: uppercase;
+  color: var(--color-accent); display: block; margin-bottom: 14px;
+}
+h2 {
+  font-family: var(--font-display); font-size: clamp(28px, 3.6vw, 42px);
+  line-height: 1.28; font-weight: 700;
+  text-wrap: balance;
+}
+.sec-desc { margin-top: 16px; color: var(--color-muted); font-size: 15.5px; }
+
+/* ===== 痛点对比 ===== */
+.pain-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.pain-card {
+  border-radius: var(--radius-lg); padding: 30px 26px; border: 1px solid var(--color-border);
+  background: var(--color-surface); position: relative; overflow: hidden;
+}
+.pain-card.is-bad { background: linear-gradient(170deg, rgba(122, 138, 178, .1), var(--color-surface)); }
+.pain-card.is-good {
+  background: linear-gradient(165deg, rgba(255, 171, 94, .16), var(--color-surface));
+  border-color: rgba(255, 171, 94, .38);
+}
+.pain-time {
+  font-family: var(--font-time); font-size: 40px; font-weight: 700; line-height: 1;
+  letter-spacing: -.01em; font-variant-numeric: tabular-nums;
+}
+.pain-card.is-bad .pain-time { color: var(--color-muted); }
+.pain-card.is-good .pain-time { color: var(--color-accent); text-shadow: 0 0 30px rgba(255,171,94,.35); }
+.pain-title { font-family: var(--font-display); font-size: 19px; margin: 14px 0 8px; }
+.pain-card p { font-size: 13.5px; color: var(--color-muted); }
+.pain-tag {
+  position: absolute; top: 18px; right: 18px; font-size: 11px; letter-spacing: .18em;
+  font-family: var(--font-time); color: var(--color-muted);
+}
+.pain-card.is-good .pain-tag { color: var(--color-accent); }
+
+/* ===== 流程时间轴 ===== */
+.flow { display: grid; gap: 0; }
+.flow-row {
+  display: grid; grid-template-columns: 118px 1fr; gap: 28px; padding: 26px 0;
+  border-top: 1px solid var(--color-border); align-items: start;
+}
+.flow-row:last-child { border-bottom: 1px solid var(--color-border); }
+.flow-time {
+  font-family: var(--font-time); font-size: 22px; font-weight: 600; color: var(--color-accent);
+  font-variant-numeric: tabular-nums; padding-top: 2px;
+}
+.flow-time small { display: block; font-family: var(--font-body); font-size: 11px; color: var(--color-muted); letter-spacing: .12em; margin-top: 4px; }
+.flow-body h3 { font-family: var(--font-display); font-size: 19px; margin-bottom: 6px; }
+.flow-body p { color: var(--color-muted); font-size: 14px; max-width: 44em; }
+.flow-chip {
+  display: inline-block; margin-top: 10px; margin-right: 8px;
+  font-size: 11.5px; letter-spacing: .1em; padding: 4px 11px;
+  border-radius: var(--radius-pill); border: 1px solid var(--color-border); color: var(--color-muted);
+}
+
+/* ===== Bento 功能区（不等大） ===== */
+.bento {
+  display: grid; grid-template-columns: repeat(12, 1fr);
+  grid-auto-rows: minmax(150px, auto); gap: 16px;
+}
+.b-card {
+  border-radius: var(--radius-lg); padding: 28px 26px;
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  display: flex; flex-direction: column; gap: 10px;
+  transition: transform var(--dur-base) var(--ease-out), border-color var(--dur-base) ease, background var(--dur-base) ease;
+}
+.b-card:hover { transform: translateY(-4px); border-color: rgba(255, 171, 94, .3); background: var(--color-surface-2); }
+.b-icon {
+  width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center;
+  background: rgba(255, 171, 94, .14); color: var(--color-accent);
+}
+.b-icon svg { width: 22px; height: 22px; }
+.b-card h3 { font-family: var(--font-display); font-size: 18px; }
+.b-card p { font-size: 13.5px; color: var(--color-muted); }
+.b-1 { grid-column: span 7; grid-row: span 2; background: linear-gradient(155deg, rgba(255, 171, 94, .13), var(--color-surface) 58%); }
+.b-1 .b-big {
+  font-family: var(--font-time); font-weight: 700;
+  /* 公式整体不折行：按视口收缩字号，避免「准/备」被拆开 */
+  font-size: clamp(23px, 3.4vw, 46px);
+  color: var(--color-accent); line-height: 1.25; margin: 6px 0;
+  white-space: nowrap; letter-spacing: -.015em;
+}
+.b-2 { grid-column: span 5; }
+.b-3 { grid-column: span 5; }
+.b-4 { grid-column: span 4; }
+.b-5 { grid-column: span 4; }
+.b-6 { grid-column: span 4; }
+
+/* ===== 配置示例 ===== */
+.config-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: stretch; }
+.config-panel {
+  border-radius: var(--radius-lg); padding: 30px 28px;
+  background: rgba(7, 11, 25, .72); border: 1px solid var(--color-border); box-shadow: var(--shadow-2);
+}
+.config-panel .win-dots { display: flex; gap: 7px; margin-bottom: 18px; }
+.config-panel .win-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--color-surface-2); }
+.config-panel .win-dots i:first-child { background: var(--color-dawn); }
+pre {
+  font-family: var(--font-time); font-size: 14.5px; line-height: 2.05;
+  color: var(--color-accent-soft); white-space: pre-wrap; word-break: break-all;
+}
+pre b { color: var(--color-accent); font-weight: 700; }
+.config-notes li {
+  list-style: none; padding: 15px 0 15px 34px; border-bottom: 1px solid var(--color-border);
+  font-size: 14px; color: var(--color-muted); position: relative;
+}
+.config-notes li:last-child { border-bottom: none; }
+.config-notes li::before {
+  content: "→"; position: absolute; left: 6px; top: 15px;
+  color: var(--color-accent); font-family: var(--font-time);
+}
+.config-notes b { color: var(--color-text); font-weight: 500; }
+
+/* ===== 通知样例 ===== */
+.notif {
+  max-width: 420px; margin: 0 auto; border-radius: 26px; padding: 22px 22px 18px;
+  background: rgba(236, 232, 224, .93); color: #1c1a16;
+  box-shadow: var(--shadow-3);
+}
+.notif-head { display: flex; align-items: center; gap: 11px; margin-bottom: 12px; }
+.notif-icon {
+  width: 38px; height: 38px; border-radius: 10px;
+  background: linear-gradient(145deg, var(--color-accent), var(--color-dawn));
+  display: grid; place-items: center;
+}
+.notif-icon svg { width: 21px; height: 21px; }
+.notif-head b { font-size: 14px; }
+.notif-head span { font-size: 11px; color: #6b675e; display: block; }
+.notif-body { font-size: 13px; line-height: 1.95; font-family: var(--font-time); }
+.notif-body .hl { background: linear-gradient(transparent 62%, rgba(255, 141, 92, .38) 62%); }
+
+/* ===== 适配 / 获取 ===== */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: st; }
+.step-card {
+  counter-increment: st; padding: 28px 24px; border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border); background: var(--color-surface);
+}
+.step-card::before {
+  content: "0" counter(st); font-family: var(--font-time); font-size: 13px;
+  letter-spacing: .22em; color: var(--color-accent); display: block; margin-bottom: 14px;
+}
+.step-card h3 { font-family: var(--font-display); font-size: 18px; margin-bottom: 8px; }
+.step-card p { font-size: 13.5px; color: var(--color-muted); }
+.req-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+.req-pill {
+  padding: 9px 16px; border-radius: var(--radius-pill); font-size: 12.5px;
+  border: 1px solid var(--color-border); color: var(--color-muted);
+}
+.req-pill b { color: var(--color-text); font-weight: 500; }
+
+/* ===== FAQ ===== */
+.faq-item {
+  border-top: 1px solid var(--color-border); padding: 22px 0;
+}
+.faq-item:last-child { border-bottom: 1px solid var(--color-border); }
+.faq-item summary {
+  cursor: pointer; font-family: var(--font-display); font-size: 17px; font-weight: 600;
+  display: flex; justify-content: space-between; align-items: center; gap: 18px;
+  min-height: 44px; list-style: none;
+}
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary::after {
+  content: "+"; font-family: var(--font-time); font-size: 24px; color: var(--color-accent);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.faq-item[open] summary::after { transform: rotate(45deg); }
+.faq-item p { margin-top: 12px; color: var(--color-muted); font-size: 14px; max-width: 52em; }
+
+/* ===== 结尾 CTA ===== */
+.final {
+  margin: 96px 0 0; padding: 64px 40px; border-radius: 36px; text-align: center;
+  background: linear-gradient(150deg, rgba(255, 171, 94, .17), rgba(16, 23, 50, .7) 55%, rgba(10, 14, 31, .85));
+  border: 1px solid rgba(255, 171, 94, .26); box-shadow: var(--shadow-3);
+}
+.final h2 { max-width: 16em; margin: 0 auto; }
+.final p { margin: 16px auto 0; color: var(--color-muted); max-width: 30em; }
+.final .hero-cta { justify-content: center; }
+
+footer { padding: 56px 0 48px; text-align: center; }
+footer .foot-line {
+  font-family: var(--font-time); font-size: 11px; letter-spacing: .26em;
+  text-transform: uppercase; color: var(--color-muted);
+}
+footer p { margin-top: 10px; font-size: 12px; color: var(--color-muted); opacity: .8; }
+
+/* ===== 入场动效 ===== */
+/* 无 JS / 减少动效时直接显示 */
+.reveal { opacity: 0; transform: translateY(26px); }
+.reveal.in {
+  opacity: 1; transform: none;
+  transition: opacity var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out);
+}
+.reveal:nth-child(2) { transition-delay: 90ms; }
+.reveal:nth-child(3) { transition-delay: 180ms; }
+.reveal:nth-child(4) { transition-delay: 270ms; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .clock-time .colon, .stars i { animation: none; }
+  .b-card:hover, .btn-primary:hover, .btn-ghost:hover { transform: none; }
+}
+
+/* ===== 响应式 ===== */
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; gap: 36px; padding-top: 36px; }
+  .pain-grid, .steps { grid-template-columns: 1fr; }
+  .config-wrap { grid-template-columns: 1fr; }
+  .bento { grid-template-columns: repeat(6, 1fr); }
+  .b-1, .b-2, .b-3 { grid-column: span 6; }
+  .b-4, .b-5, .b-6 { grid-column: span 3; }
+}
+@media (max-width: 620px) {
+  .wrap { width: calc(100% - 32px); }
+  .ver-pill { display: none; }
+  section { padding-top: 64px; }
+  .flow-row { grid-template-columns: 1fr; gap: 8px; }
+  .bento { grid-template-columns: 1fr; }
+  .b-1, .b-2, .b-3, .b-4, .b-5, .b-6 { grid-column: span 1; }
+  .final { padding: 44px 22px; border-radius: 26px; }
+  .hero-cta .btn { width: 100%; }
+}
+</style>
+<noscript><style>.reveal { opacity: 1 !important; transform: none !important; }</style></noscript>
+</head>
+<body>
+
+<div class="sky"></div>
+<div class="stars" id="stars"></div>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top" aria-label="通勤闹钟首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#241205" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.4 1.6"/>
+          <path d="M5 5.2 7.2 3.4M19 5.2 16.8 3.4"/>
+        </svg>
+      </span>
+      <span>
+        <span class="brand-name">通勤闹钟</span>
+        <span class="brand-sub">Commute Alarm</span>
+      </span>
+    </a>
+    <div class="nav-actions">
+      <span class="ver-pill">V1.0 · iOS 快捷指令</span>
+      <a class="btn btn-primary" href="通勤闹钟-自动版.shortcut" download>获取产品</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ===== HERO ===== -->
+  <div class="wrap hero">
+    <div>
+      <span class="eyebrow reveal">Wake up · Just in time</span>
+      <h1 class="reveal">每晚算一次，<br>明早<span class="dawn">刚好起</span>。</h1>
+      <p class="hero-lead reveal">
+        <strong>通勤闹钟</strong>是一枚 iPhone 快捷指令：每晚自动跑一次（也可手动点一下），
+        它按你的通勤路线<strong>出发时刻的未来路况</strong>和<strong>明日天气</strong>倒推起床时间，
+        自动建好带编码的闹钟；<strong>起床前约 1 小时再核一次路况</strong>，明显变长才补设提前闹钟——不迟到，也不浪费一分钟睡眠。
+      </p>
+      <div class="hero-cta reveal">
+        <a class="btn btn-primary" href="通勤闹钟-自动版.shortcut" download>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0 4.2-4.2M12 15l-4.2-4.2M5 19.5h14"/></svg>
+          下载自动版（推荐）
+        </a>
+        <a class="btn btn-ghost" href="通勤闹钟.shortcut" download>下载手动版</a>
+        <a class="btn btn-ghost" href="#how">看它怎么工作</a>
+      </div>
+      <p class="hero-note reveal">自动版导入即含双定时：每晚 23:00 定闹钟 + 每早 06:00 晨检校准 · 一次配置，长期使用 · 无需其他 App · 无需 API Key · 免费</p>
+    </div>
+
+    <div class="clock-panel reveal" aria-label="起床时间示意">
+      <div class="clock-label">Tomorrow · 闹钟已设定</div>
+      <div class="clock-time">06<span class="colon">:</span>18</div>
+      <div class="clock-caption">到岗 08:30 · 预估车程 94 分钟（明早出发时刻）· 你的起床时间</div>
+      <div class="formula" aria-label="起床时间倒推公式">
+        <span class="f-item"><small>到岗</small>08:30</span>
+        <span class="f-op">−</span>
+        <span class="f-item"><small>预估车程</small>94 min</span>
+        <span class="f-op">−</span>
+        <span class="f-item"><small>路上缓冲</small>8 min</span>
+        <span class="f-op">−</span>
+        <span class="f-item"><small>起床准备</small>30 min</span>
+        <span class="f-op">=</span>
+        <span class="f-result">06:18</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 痛点 ===== -->
+  <section id="why">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-tag reveal">Why</span>
+        <h2 class="reveal">闹钟定几点，不该靠感觉。</h2>
+        <p class="sec-desc reveal">路况每天不同，天气每天不同。固定闹钟不是起早了，就是起晚了。</p>
+      </div>
+      <div class="pain-grid">
+        <div class="pain-card is-bad reveal">
+          <span class="pain-tag">固定闹钟</span>
+          <div class="pain-time">06:00</div>
+          <h3 class="pain-title">起早了</h3>
+          <p>今天不堵车，提前 40 分钟到工位，白扛一个睡眠周期。</p>
+        </div>
+        <div class="pain-card is-bad reveal">
+          <span class="pain-tag">固定闹钟</span>
+          <div class="pain-time">07:20</div>
+          <h3 class="pain-title">起晚了</h3>
+          <p>明早下雨堵成暗红，按平时的点出门，打卡时间全凭运气。</p>
+        </div>
+        <div class="pain-card is-good reveal">
+          <span class="pain-tag">通勤闹钟</span>
+          <div class="pain-time">06:18</div>
+          <h3 class="pain-title">刚好起</h3>
+          <p>用出发时刻的预估车程倒推：到岗减去车程、缓冲和准备，每晚重算一次。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 工作原理 ===== -->
+  <section id="how">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-tag reveal">How it works</span>
+        <h2 class="reveal">每晚 23:00 定闹钟，<br>每早 06:00 再核一次路况。</h2>
+        <p class="sec-desc reveal">全流程只调用 iPhone 系统能力：地图、天气、时钟。数据不出机。</p>
+      </div>
+      <div class="flow">
+        <div class="flow-row reveal">
+          <div class="flow-time">T−0<small>读取配置</small></div>
+          <div class="flow-body">
+            <h3>读懂你的 6 行配置</h3>
+            <p>目的地、通勤方式、到岗时间、起床准备、路上缓冲、起点。只在第一次需要设置，以后不用再动。</p>
+            <span class="flow-chip">文本解析</span><span class="flow-chip">哨兵防呆</span>
+          </div>
+        </div>
+        <div class="flow-row reveal">
+          <div class="flow-time">T+1<small>查询</small></div>
+          <div class="flow-body">
+            <h3>问 Apple 地图要未来路况，问天气要明日预报</h3>
+            <p>驾车 / 步行 / 骑行 / 公交四选一。先反推明早出发时刻，再按这个时刻向 Apple MapKit JS 路线服务查未来路况预估用时——拿到的是明早路况，不是此刻路况（公交暂不支持未来路况预估，自动回退当下实测并注明）；同时读取明日降水概率——有雨会在通知里提醒带伞。</p>
+            <span class="flow-chip">Apple Maps</span><span class="flow-chip">Weather</span>
+          </div>
+        </div>
+        <div class="flow-row reveal">
+          <div class="flow-time">T+2<small>计算</small></div>
+          <div class="flow-body">
+            <h3>倒推起床时间</h3>
+            <p>到岗时间 − 预估车程 − 路上缓冲 − 起床准备 = 闹钟时刻。跨天边界、不合理的极端配置都会被拦下并给出提示。</p>
+            <span class="flow-chip">跨天边界</span><span class="flow-chip">合理性校验</span>
+          </div>
+        </div>
+        <div class="flow-row reveal">
+          <div class="flow-time">T+3<small>落定</small></div>
+          <div class="flow-body">
+            <h3>写入系统闹钟，回执全透明</h3>
+            <p>产品闹钟带日期与时刻编码（如「11.08廴07:20」）：每次运行「攒批清理」——旧产品闹钟先全部停用（绝不误响）→ 创建新闹钟（保证生效）→ 旧闹钟自动攒批，攒满 7 只弹「是否删除累计闹钟?」菜单，点『删除』批量清旧、点『取消』继续攒。删除确认从每晚一次降到每周约一次，且由你主动触发；闹钟一次性，响完自动失效；手动闹钟绝不触碰。并发 2-3 行精简通知：起床、出发、预估车程、雨天提示——一眼核对。</p>
+            <span class="flow-chip">时钟 App</span><span class="flow-chip">通知回执</span>
+          </div>
+        </div>
+        <div class="flow-row reveal">
+          <div class="flow-time">T+4<small>晨检</small></div>
+          <div class="flow-body">
+            <h3>起床前约 1 小时，再核一次路况和天气</h3>
+            <p>自动版每早 06:00 静默复查：按当下路况重算理想起床时间，和已设闹钟对比——<b>路程明显变长（需提前 5 分钟以上）才补设一只「提前」闹钟</b>，变短或差不多时绝不动你的闹钟；有雨照旧提醒带伞。原起床闹钟始终保留，双保险不误事。</p>
+            <span class="flow-chip">二次校准</span><span class="flow-chip">变长才动</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 功能 Bento ===== -->
+  <section id="features">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-tag reveal">Product</span>
+        <h2 class="reveal">该有的都有，多余的都没有。</h2>
+        <p class="sec-desc reveal">一枚快捷指令的产品边界：只解决「几点起」这一件事。</p>
+      </div>
+      <div class="bento">
+        <div class="b-card b-1 reveal">
+          <div class="b-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.2 2"/></svg>
+          </div>
+          <h3>预估倒推，不是固定偏移</h3>
+          <div class="b-big">到岗 − 预估车程 − 缓冲 − 准备</div>
+          <p>每天晚上的车程都重新问一遍地图，而且问的是「明早这个点出发要多久」。堵车的明早，闹钟自动提前；畅通的明早，闹钟多赖几分钟。</p>
+        </div>
+        <div class="b-card b-2 reveal">
+          <div class="b-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 16.5c2.2-3.4 4-3.4 6 0s3.8 3.4 6 0 3.8-3.4 6 0"/><path d="M4 9.5c2.2-3.4 4-3.4 6 0s3.8 3.4 6 0 3.8-3.4 6 0"/></svg>
+          </div>
+          <h3>四种通勤方式</h3>
+          <p>驾车、步行、骑行、公交任选。驾车 / 步行 / 骑行按出发时刻的未来路况估算；公交暂不支持未来路况预估（Apple 限制），自动使用当下实测值并在通知注明。</p>
+        </div>
+        <div class="b-card b-3 reveal">
+          <div class="b-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 15.5a4.2 4.2 0 0 1 .6-8.4 5 5 0 0 1 9.6 1.4 3.5 3.5 0 0 1-.6 7z"/><path d="M9 18.5l-1 2.5M13 18.5l-1 2.5M17 18.5l-1 2.5"/></svg>
+          </div>
+          <h3>天气联动提醒</h3>
+          <p>明日有雨，通知里直接写「出门带伞」并给出降水概率。</p>
+        </div>
+        <div class="b-card b-4 reveal">
+          <div class="b-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M10 19.5h4"/></svg>
+          </div>
+          <h3>一次配置</h3>
+          <p>6 行文本改一次，之后每晚只需点一下。</p>
+        </div>
+        <div class="b-card b-5 reveal">
+          <div class="b-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l7.5 3.5v5c0 4.7-3 8.2-7.5 9.5-4.5-1.3-7.5-4.8-7.5-9.5v-5z"/><path d="M9.2 12l2 2 3.8-4"/></svg>
+          </div>
+          <h3>零依赖</h3>
+          <p>不装第三方 App、不注册地图 Key、不联网上传。</p>
+        </div>
+        <div class="b-card b-6 reveal">
+          <div class="b-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12h16"/><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg>
+          </div>
+          <h3>防呆校验 + 自动清理</h3>
+          <p>配置漏填、格式错误、地点搜不到、时间不合理，都会拦下来并告诉你怎么改。闹钟自动攒批清理，时钟 App 不会失控堆积。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 配置 ===== -->
+  <section id="config">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-tag reveal">Setup · once</span>
+        <h2 class="reveal">一次配置，只改冒号后面的值。</h2>
+        <p class="sec-desc reveal">导入后打开「文本」动作，照下面的样例填。标签和冒号保留，别删。</p>
+      </div>
+      <div class="config-wrap">
+        <div class="config-panel reveal">
+          <div class="win-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+<pre>目的地：<b>示例市示例区演示公园东1门</b>
+通勤方式：<b>驾车</b>
+到岗时间：<b>08:30</b>
+起床准备：<b>30</b>
+路上缓冲：<b>8</b>
+起点：<b>当前位置</b></pre>
+        </div>
+        <div class="config-panel reveal">
+          <ul class="config-notes">
+            <li><b>目的地</b>：地图搜得到的地名就行，小区、公园、公司名皆可。</li>
+            <li><b>通勤方式</b>：驾车 / 步行 / 骑行 / 公交，四选一照抄。</li>
+            <li><b>到岗时间</b>：24 小时制，如 08:30。</li>
+            <li><b>起床准备 / 路上缓冲</b>：只填分钟数字，洗漱和「提前到」都算进去。</li>
+            <li><b>起点</b>：填「当前位置」或具体地名；留空按当前位置。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 通知样例 ===== -->
+  <section id="receipt">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-tag reveal">Receipt</span>
+        <h2 class="reveal">跑完一条通知，<br>所有决定都有据可查。</h2>
+        <p class="sec-desc reveal">通知不带标题、不与快捷方式名重复——两三行核心信息，起床、出发、预估一眼核对。</p>
+      </div>
+      <div class="notif reveal" role="img" aria-label="运行结果通知示意">
+        <div class="notif-head">
+          <div class="notif-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#241205" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="7"/><path d="M12 9.8V13l2 1.3"/><path d="M5 5.4 7 3.8M19 5.4 17 3.8"/></svg>
+          </div>
+          <div>
+            <b>通勤闹钟</b>
+            <span>快捷指令 · 现在</span>
+          </div>
+        </div>
+        <div class="notif-body">
+          ⏰ 起床 <span class="hl">06:18</span>｜<span class="hl">06:48</span> 出发<br>
+          🚗 预估 <span class="hl">94</span> 分（未来路况）<br>
+          🌧 明日有雨，带伞
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 获取 ===== -->
+  <section id="get">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-tag reveal">Get started</span>
+        <h2 class="reveal">三步开始用。</h2>
+      </div>
+      <div class="steps">
+        <div class="step-card reveal">
+          <h3>下载自动版并导入</h3>
+          <p>点「下载自动版」，用 iPhone「快捷指令」App 打开添加。系统弹出「添加自动化」时确认——它就是定时运行的开关（每晚 23:00 定闹钟 + 每早 06:00 晨检校准）。</p>
+        </div>
+        <div class="step-card reveal">
+          <h3>填一次配置</h3>
+          <p>编辑「文本」动作里的 6 行配置，改完完全退出「快捷指令」再重新打开。</p>
+        </div>
+        <div class="step-card reveal">
+          <h3>关掉「运行前询问」</h3>
+          <p>「快捷指令 → 自动化」点开这条自动化，关闭「运行前询问」（即「立即运行」）。此后每晚 23:00 自动更新闹钟，每早 06:00 自动晨检二次校准——平时零弹窗零操作；攒满 7 只旧产品闹钟时弹一次「是否删除累计闹钟?」菜单（早上看到点掉即可）：点『删除』批量清旧，点『取消』继续攒。怎么选明早都准时响。两条自动化（23:00 / 06:00）的运行时间都可在这里调。</p>
+        </div>
+      </div>
+      <p class="sec-desc reveal" style="text-align:center;max-width:640px;margin:18px auto 0;">用<b>手动版</b>也行：睡前十秒点一下运行；或自己在「快捷指令 → 自动化」新建「特定时间」个人自动化来运行它。</p>
+      <div class="req-row reveal">
+        <span class="req-pill"><b>系统</b> · iOS 27 及以上</span>
+        <span class="req-pill"><b>App</b> · 系统自带「快捷指令」</span>
+        <span class="req-pill"><b>权限</b> · 定位 · 通知 · 时钟</span>
+        <span class="req-pill"><b>费用</b> · 完全免费</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== FAQ ===== -->
+  <section id="faq">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="sec-tag reveal">FAQ</span>
+        <h2 class="reveal">常见问题</h2>
+      </div>
+      <details class="faq-item reveal">
+        <summary>会收费吗？会上传我的位置吗？</summary>
+        <p>不收费。全程只调用 iPhone 本机的快捷指令、地图、天气和时钟，没有任何服务器参与，位置与行程数据不离开设备。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>通知里「预估 X 分」后面括号里的词是什么意思？</summary>
+        <p>括号标注本次预估的数据来源：驾车 / 步行 / 骑行按明早出发时刻向 Apple MapKit JS 路线服务查未来路况，标注「未来路况」；公交暂无未来时刻预估（Apple 限制），自动回退当下实测值并标注「当下实测」。倒推起床时间用的就是这个预估值。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>会误删我自己的闹钟吗？「是否删除累计闹钟?」菜单是什么？</summary>
+        <p>都不会误删。本产品闹钟标签末尾带专属生僻字标记「廴」（如「11.08廴07:20」，含响铃日与起床时刻），只停用/删除带此标记的旧产品闹钟——你手动建的任何闹钟（哪怕名字叫「通勤」）都绝不触碰。菜单是攒批清理的确认（攒满 7 只旧「廴」才弹一次）：点『删除』批量清掉已停用的旧「廴」（此时有一次系统删除确认），点『取消』继续攒（下次满 7 只再问）。怎么选都不影响明早新闹钟响铃。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>早上为什么会多一只「提前」闹钟？晨检是什么？</summary>
+        <p>自动版每天起床前约 1 小时（06:00）会静默复查一次路况和天气：如果按当下路况重算，发现路程明显变长（需要比原闹钟提前 5 分钟以上起床），就补设一只「提前」闹钟（如「11.08提前廴07:05」）叫你早起；路程变短或和昨晚差不多时，绝不动你的闹钟，也不会有任何打扰。原起床闹钟始终保留。如果某晚没跑主流程，清晨的晨检也会自动补设闹钟兜底。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>会不会像有些快捷指令那样，越用闹钟堆越多？</summary>
+        <p>不会失控堆积。iOS 快捷指令没有「修改闹钟时间」动作（改时间的意图是 macOS 专属），产品用<b>停旧建新 + 攒批清理</b>等效实现改时间：每晚停用旧的、建新的（旧的绝不误响），攒满 7 只弹「是否删除累计闹钟?」菜单批量清旧——清理节奏由你掌控，怎么选明早都准时响。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>改了配置但结果没变？</summary>
+        <p>iOS 偶尔不会立刻保存快捷指令的编辑：改完后完全退出「快捷指令」App（上滑杀掉）再重新打开运行；也请确保不是从指向旧版本的小组件启动。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>自动版和手动版有什么区别？该下哪个？</summary>
+        <p>算法完全相同。自动版的文件里自带两条定时触发器（每晚 23:00 定闹钟 + 每早 06:00 晨检校准），导入时确认「添加自动化」即可全自动运行，适合不想手动操作的人（推荐）。手动版不带触发器：晚上点一下=定明早闹钟，清晨点一下=晨检校准（按运行时刻自动识别模式），也可自建「特定时间」自动化。两版都可自由改名、改配置。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>自动版导入了，但晚上没自动运行？</summary>
+        <p>九成是「运行前询问」还开着：到「快捷指令 → 自动化」点开这条自动化，关闭「运行前询问」（选「立即运行」）。另外检查自动化是否被误关、手机在触发时刻是否处于低电量模式。想改运行时间也在同一处调整。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>能把闹钟设成自动运行吗？</summary>
+        <p>可以，下自动版就行：文件自带 23:00 / 06:00 双触发器，导入即注册。也可以用任意版本自建自动化——「快捷指令 → 自动化」新建个人自动化，选「特定时间」触发并运行本快捷指令。</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- ===== 结尾 CTA ===== -->
+  <div class="wrap">
+    <div class="final reveal">
+      <h2>把「明早几点起」这件事，<br>交给今晚的算法。</h2>
+      <p>下载自动版，配置 6 行，今晚就是最后一次凭感觉定闹钟。</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="通勤闹钟-自动版.shortcut" download>下载自动版（推荐）</a>
+        <a class="btn btn-ghost" href="通勤闹钟.shortcut" download>下载手动版</a>
+        <a class="btn btn-ghost" href="#how">了解工作原理</a>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-line">Commute Alarm · V1.7 · Made for iPhone</div>
+    <p>通勤闹钟 · 纯快捷指令实现 · 依赖系统「地图 / 天气 / 时钟」 · 与 Apple 无隶属关系</p>
+  </div>
+</footer>
+
+<script>
+/* 星点氛围（性能友好，固定数量） */
+(function () {
+  var host = document.getElementById('stars');
+  if (!host || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var n = 26;
+  for (var i = 0; i < n; i++) {
+    var s = document.createElement('i');
+    s.style.left = (Math.random() * 100).toFixed(2) + '%';
+    s.style.top = (Math.random() * 62).toFixed(2) + '%';
+    s.style.animationDelay = (Math.random() * 4).toFixed(2) + 's';
+    host.appendChild(s);
+  }
+})();
+
+/* 滚动触发入场：只动 opacity / transform */
+(function () {
+  var els = document.querySelectorAll('.reveal');
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    els.forEach(function (el) { el.classList.add('in'); });
+    return;
+  }
+  if (!('IntersectionObserver' in window)) {
+    els.forEach(function (el) { el.classList.add('in'); });
+    return;
+  }
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+  els.forEach(function (el) { io.observe(el); });
+})();
+</script>
+</body>
+</html>
