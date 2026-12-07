@@ -1876,6 +1876,20 @@ def main():
     if not notify_ok:
         fails += 1
 
+    # ---- v17.1 温度行断言：天气+温度同一行，雨天带伞同行，不再单独换行 ----
+    e_w, _ = run_case(cfg(), weather="default")
+    e_r, _ = run_case(cfg(), weather="rain")
+    wb = "\n".join(b for _, b in e_w.notifies)
+    rb = "\n".join(b for _, b in e_r.notifies)
+    # 默认 晴 15~22°C；雨天 小雨 14~19°C
+    temp_ok = ("15~22°C" in wb and "晴" in wb
+               and "14~19°C" in rb and "小雨" in rb and "带伞" in rb
+               and "\n🌧" not in rb)   # 带伞不得单独成行
+    print(f"[温度行] {'✓' if temp_ok else '✗'} "
+          f"天气后接温度同一行（晴 15~22°C / 小雨 14~19°C，带伞同行不换行）")
+    if not temp_ok:
+        fails += 1
+
     # ---- 双次运行：改配置 -> 结果必须不同 ----
     e1b, _ = run_case(cfg(start="示例家园1区"))
     e2b, _ = run_case(cfg(start="当前位置"))

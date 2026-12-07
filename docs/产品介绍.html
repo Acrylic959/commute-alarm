@@ -525,7 +525,7 @@ footer p { margin-top: 10px; font-size: 12px; color: var(--color-muted); opacity
           <div class="flow-time">T+1<small>查询</small></div>
           <div class="flow-body">
             <h3>问 Apple 地图要未来路况，问天气要明日预报</h3>
-            <p>驾车 / 步行 / 骑行 / 公交四选一。先反推明早出发时刻，再按这个时刻向 Apple MapKit JS 路线服务查未来路况预估用时——拿到的是明早路况，不是此刻路况（公交暂不支持未来路况预估，自动回退当下实测并注明）；同时读取明日降水概率——有雨会在通知里提醒带伞。</p>
+            <p>驾车 / 步行 / 骑行 / 公交四选一。先反推明早出发时刻，再按这个时刻向 Apple MapKit JS 路线服务查未来路况预估用时——拿到的是明早路况，不是此刻路况（公交暂不支持未来路况预估，自动回退当下实测并注明）；同时读取明日天气状况与温度（最低~最高°C）——通知里与天气同一行显示；有雨也会在同一行提醒带伞。</p>
             <span class="flow-chip">Apple Maps</span><span class="flow-chip">Weather</span>
           </div>
         </div>
@@ -549,7 +549,7 @@ footer p { margin-top: 10px; font-size: 12px; color: var(--color-muted); opacity
           <div class="flow-time">T+4<small>晨检</small></div>
           <div class="flow-body">
             <h3>起床前约 1 小时，再核一次路况和天气</h3>
-            <p>自动版每早 06:00 静默复查：按当下路况重算理想起床时间，和已设闹钟对比——<b>路程明显变长（需提前 5 分钟以上）才补设一只「提前」闹钟</b>，变短或差不多时绝不动你的闹钟；有雨照旧提醒带伞。原起床闹钟始终保留，双保险不误事。</p>
+            <p>自动版每早 06:00 静默复查：按当下路况重算理想起床时间，和已设闹钟对比——<b>路程明显变长（需提前 5 分钟以上）才补设一只「提前」闹钟</b>，变短或差不多时绝不动你的闹钟；天气和温度照旧同一行显示，有雨同行提醒带伞。原起床闹钟始终保留，双保险不误事。</p>
             <span class="flow-chip">二次校准</span><span class="flow-chip">变长才动</span>
           </div>
         </div>
@@ -586,7 +586,7 @@ footer p { margin-top: 10px; font-size: 12px; color: var(--color-muted); opacity
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 15.5a4.2 4.2 0 0 1 .6-8.4 5 5 0 0 1 9.6 1.4 3.5 3.5 0 0 1-.6 7z"/><path d="M9 18.5l-1 2.5M13 18.5l-1 2.5M17 18.5l-1 2.5"/></svg>
           </div>
           <h3>天气联动提醒</h3>
-          <p>明日有雨，通知里直接写「出门带伞」并给出降水概率。</p>
+          <p>通知里天气后直接跟温度（如「晴 15~22°C」）；有雨时同一行附「带伞」，一眼看清。</p>
         </div>
         <div class="b-card b-4 reveal">
           <div class="b-icon" aria-hidden="true">
@@ -664,8 +664,7 @@ footer p { margin-top: 10px; font-size: 12px; color: var(--color-muted); opacity
         </div>
         <div class="notif-body">
           ⏰ 起床 <span class="hl">06:18</span>｜<span class="hl">06:48</span> 出发<br>
-          🚗 预估 <span class="hl">94</span> 分（未来路况）<br>
-          🌧 明日有雨，带伞
+          🚗 预估 <span class="hl">94</span> 分（未来路况） · 小雨 14~19°C，带伞
         </div>
       </div>
     </div>
@@ -764,7 +763,7 @@ footer p { margin-top: 10px; font-size: 12px; color: var(--color-muted); opacity
 
 <footer>
   <div class="wrap">
-    <div class="foot-line">Commute Alarm · V1.7 · Made for iPhone</div>
+    <div class="foot-line">Commute Alarm · V1.7.1 · Made for iPhone</div>
     <p>通勤闹钟 · 纯快捷指令实现 · 依赖系统「地图 / 天气 / 时钟」 · 与 Apple 无隶属关系</p>
   </div>
 </footer>

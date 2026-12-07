@@ -593,7 +593,7 @@ def field(label, varname):
 
 
 # ================= 主体 =================
-comment("通勤闹钟｜通用版 v17.0\n"
+comment("通勤闹钟｜通用版 v17.1\n"
         "数据来源：Apple Maps（MapKit JS 未来路况服务端接口）+ 系统天气，无需任何 API Key，可直接分享。\n"
         "v14：未来路况改用 Apple MapKit JS directions 服务端（departureDate 未来时刻），"
         "替代已废弃的 CalculateETA。\n"
@@ -606,6 +606,7 @@ comment("通勤闹钟｜通用版 v17.0\n"
         "重新确认路况和天气，路程明显变长（需提前 ≥5 分钟）才补设一只提前闹钟\n"
         "（「MM.DD提前廴HH:MM」），路程变短/持平绝不动闹钟；原起床闹钟始终保留。\n"
         "手动运行也会自适应：清晨 5-12 点运行走晨检，其余时间走主流程。\n"
+        "v17.1：通知天气行增加温度（最低~最高°C），与天气同一行显示。\n"
         "（v14.7 试 UpdateAlarmIntent——macOS 专属，iOS 无法导入；\n"
         "v14.8 试不删旧攒批——同日多跑堆多只待响闹钟；\n"
         "v15.0 试 Toggle 停旧建新——停用尸体堆积；\n"
@@ -994,14 +995,20 @@ setvar("天气_日", u_day2)
 cond_end(gW)
 u_tday = getvar("天气_日")
 u_cond = weather_prop("Condition", u_tday)
+u_high = weather_prop("High", u_tday)
+u_low = weather_prop("Low", u_tday)
 
+# v17.1：天气行 = 天气状况 + 温度（最低~最高°C），与天气保持同一行；
+# 有雨时同一行附「带伞」，不再单独换行。
+u_weather_line = text(token(
+    ("t", " · "), ("o", u_cond),
+    ("t", " "), ("o", u_low), ("t", "~"), ("o", u_high), ("t", "°C")))
 u_gw = text(token(("o", u_cond)))
 g1 = cond_start(u_gw, 99, aggs=TEXT_COERCE, WFConditionalActionString="雨")
-u_tip1 = text(plain("\n🌧 有雨，带伞"))
+u_tip1 = text(token(("o", u_weather_line), ("t", "，带伞")))
 setvar("天气_提示", u_tip1)
 cond_else(g1)
-u_tip2 = text(plain(""))
-setvar("天气_提示", u_tip2)
+setvar("天气_提示", u_weather_line)
 cond_end(g1)
 
 # ---------- E 倒推起床时间（主/校准共用公式） ----------
@@ -1060,7 +1067,7 @@ cond_else(g_long)
 comment("路程未明显变长（变短或差不多）：绝不动闹钟（需求：变短不去动闹钟）。\n"
         "只有今日有雨时提示带伞；否则完全静默。")
 u_wt = getvar("天气_提示")
-g_rain = cond_start(u_wt, 100, aggs=TEXT_COERCE)
+g_rain = cond_start(u_wt, 99, aggs=TEXT_COERCE, WFConditionalActionString="带伞")
 notify("", token(("v", "天气_提示")))
 cond_end(g_rain)
 cond_end(g_long)
@@ -1203,14 +1210,14 @@ def workflow(actions, name="通勤闹钟（通用版）", triggers=None):
     return wf
 
 
-with open("/workspace/通勤闹钟-通用版v17.0-未签名.plist", "wb") as f:
+with open("/workspace/通勤闹钟-通用版v17.1-未签名.plist", "wb") as f:
     plistlib.dump(workflow(A), f, fmt=plistlib.FMT_XML, sort_keys=False)
 
-with open("/workspace/通勤闹钟-自动版v17.0-未签名.plist", "wb") as f:
+with open("/workspace/通勤闹钟-自动版v17.1-未签名.plist", "wb") as f:
     plistlib.dump(workflow(A, name="通勤闹钟（自动版）",
                            triggers=time_trigger(23, 0) + time_trigger(6, 0)),
                   f, fmt=plistlib.FMT_XML, sort_keys=False)
 
-print("生成完成：/workspace/通勤闹钟-通用版v17.0-未签名.plist（手动版，运行时刻自适应主/晨检）")
-print("生成完成：/workspace/通勤闹钟-自动版v17.0-未签名.plist（自动版，23:00 主流程 + 06:00 晨检双触发器）")
+print("生成完成：/workspace/通勤闹钟-通用版v17.1-未签名.plist（手动版，运行时刻自适应主/晨检）")
+print("生成完成：/workspace/通勤闹钟-自动版v17.1-未签名.plist（自动版，23:00 主流程 + 06:00 晨检双触发器）")
 print("动作总数：", len(A))
